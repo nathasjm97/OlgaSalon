@@ -44,7 +44,8 @@ export interface TransactionEntry {
   totalProductCost: number;
   totalCommissionableBase: number;
   totalCommissionEarned: number;
-  totalTransactionAmount: number;
+  tipAmount?: number;           // Propina voluntaria (100% del empleado, no afecta ni resta comisión)
+  totalTransactionAmount: number; // totalServiceAmount + tipAmount
   date: string; // YYYY-MM-DD
   time: string; // HH:MM:SS
   notes?: string;
@@ -63,8 +64,9 @@ export interface EmployeePerformanceSummary {
   totalProductCostDeducted: number;
   totalCommissionableBase: number;
   calculatedCommission: number;
+  totalTips: number;              // Propinas acumuladas (sin deducción de comisión)
   totalCleaningDeduction: number; // weeksCount * weeklyCleaningCostRate
-  netEarnings: number;            // calculatedCommission - totalCleaningDeduction
+  netEarnings: number;            // Math.max(0, calculatedCommission - totalCleaningDeduction) + totalTips
   salonRetainedRevenue: number;
 }
 
@@ -77,7 +79,9 @@ export interface PaymentMethodTotals {
 
 export interface DailyFinancialSummary {
   date: string;
-  totalRevenue: number;
+  totalRevenue: number;           // Facturación por servicios
+  totalCollected: number;         // Servicios + Propinas (Total en caja/bancos)
+  totalTips: number;              // Total de propinas del día
   totalServicesCount: number;
   totalServiceAmount: number;
   totalProductCostConsumed: number;

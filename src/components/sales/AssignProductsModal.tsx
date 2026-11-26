@@ -97,10 +97,12 @@ export const AssignProductsModal: React.FC<Props> = ({
     );
   };
 
+  const tipAmount = transaction.tipAmount || 0;
   const totalServiceAmount = servicesData.reduce((acc, curr) => acc + (curr.serviceAmount || 0), 0);
   const totalProductCost = servicesData.reduce((acc, curr) => acc + (curr.productCost || 0), 0);
   const totalCommissionableBase = Math.max(0, totalServiceAmount - totalProductCost);
   const totalCommissionEarned = (totalCommissionableBase * commissionPercentage) / 100;
+  const totalTransactionAmount = totalServiceAmount + tipAmount;
   const salonNetMargin = totalServiceAmount - totalCommissionEarned;
 
   const handleSaveData = (andNext = false) => {
@@ -111,7 +113,8 @@ export const AssignProductsModal: React.FC<Props> = ({
       totalProductCost,
       totalCommissionableBase,
       totalCommissionEarned,
-      totalTransactionAmount: totalServiceAmount,
+      tipAmount,
+      totalTransactionAmount,
     };
 
     onSave(updated);
@@ -246,11 +249,28 @@ export const AssignProductsModal: React.FC<Props> = ({
           {/* Cuadro Resumen Final del Ticket */}
           <div className="p-4 bg-slate-900 text-white rounded-xl space-y-2.5">
             <div className="flex justify-between items-center text-sm">
-              <span className="text-slate-300">Total Cobrado al Cliente:</span>
-              <span className="text-xl font-bold font-mono text-white">
+              <span className="text-slate-300">Total Servicios:</span>
+              <span className="text-lg font-bold font-mono text-white">
                 {formatCurrency(totalServiceAmount)}
               </span>
             </div>
+
+            {tipAmount > 0 && (
+              <>
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-sky-300">Propina (100% empleado, sin comisión):</span>
+                  <span className="font-bold font-mono text-sky-300">
+                    +{formatCurrency(tipAmount)}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center text-sm border-t border-slate-800 pt-2">
+                  <span className="text-slate-300 font-semibold">Total Cobrado al Cliente:</span>
+                  <span className="text-xl font-bold font-mono text-white">
+                    {formatCurrency(totalTransactionAmount)}
+                  </span>
+                </div>
+              </>
+            )}
 
             <div className="flex justify-between items-center text-sm border-t border-slate-800 pt-2">
               <span className="text-amber-300 font-medium">Gasto Total de Insumos Descontado:</span>
@@ -265,6 +285,15 @@ export const AssignProductsModal: React.FC<Props> = ({
                 {formatCurrency(totalCommissionEarned)}
               </span>
             </div>
+
+            {tipAmount > 0 && (
+              <div className="flex justify-between items-center text-sm font-bold text-sky-300">
+                <span>Total a Entregar (Comisión + Propina):</span>
+                <span className="text-lg font-mono">
+                  {formatCurrency(totalCommissionEarned + tipAmount)}
+                </span>
+              </div>
+            )}
 
             <div className="flex justify-between items-center text-xs text-slate-400 pt-1">
               <span>Margen retenido por el Salón:</span>

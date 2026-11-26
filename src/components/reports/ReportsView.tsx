@@ -63,6 +63,7 @@ export const ReportsView: React.FC = () => {
         totalProductCost: acc.totalProductCost + curr.totalProductCostDeducted,
         totalCommissionableBase: acc.totalCommissionableBase + curr.totalCommissionableBase,
         totalCommissions: acc.totalCommissions + curr.calculatedCommission,
+        totalTips: acc.totalTips + (curr.totalTips || 0),
         totalCleaningDeductions: acc.totalCleaningDeductions + curr.totalCleaningDeduction,
         totalNetEarnings: acc.totalNetEarnings + curr.netEarnings,
         totalSalonMargin: acc.totalSalonMargin + curr.salonRetainedRevenue,
@@ -73,6 +74,7 @@ export const ReportsView: React.FC = () => {
         totalProductCost: 0,
         totalCommissionableBase: 0,
         totalCommissions: 0,
+        totalTips: 0,
         totalCleaningDeductions: 0,
         totalNetEarnings: 0,
         totalSalonMargin: 0,
@@ -111,8 +113,13 @@ export const ReportsView: React.FC = () => {
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
             <span className="text-xs font-bold uppercase text-slate-500">Cobrado Hoy</span>
             <div className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-1">
-              {formatCurrency(todaySummary.totalRevenue)}
+              {formatCurrency(todaySummary.totalCollected)}
             </div>
+            {todaySummary.totalTips > 0 && (
+              <div className="text-xs text-sky-700 font-semibold mt-1">
+                Serv: {formatCurrency(todaySummary.totalServiceAmount)} · Propinas: {formatCurrency(todaySummary.totalTips)}
+              </div>
+            )}
           </div>
 
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
@@ -202,11 +209,18 @@ export const ReportsView: React.FC = () => {
 
         {/* Resumen del Periodo */}
         <div className="p-5 bg-slate-900 text-white rounded-2xl shadow-md">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 text-sm">
             <div>
-              <span className="text-slate-400 block text-xs">Total Facturado</span>
+              <span className="text-slate-400 block text-xs">Facturado Servicios</span>
               <span className="text-xl font-bold font-mono text-white">
                 {formatCurrency(periodTotals.totalServiceRevenue)}
+              </span>
+            </div>
+
+            <div>
+              <span className="text-slate-400 block text-xs">Propinas (100% Empl.)</span>
+              <span className="text-xl font-bold font-mono text-sky-300">
+                +{formatCurrency(periodTotals.totalTips)}
               </span>
             </div>
 
@@ -224,7 +238,7 @@ export const ReportsView: React.FC = () => {
               </span>
             </div>
 
-            <div className="border-l border-slate-800 pl-4">
+            <div className="col-span-2 sm:col-span-1 sm:border-l border-slate-800 sm:pl-4">
               <span className="text-emerald-400 block text-xs font-bold uppercase">
                 Total a Pagar a Empleados
               </span>
@@ -249,6 +263,7 @@ export const ReportsView: React.FC = () => {
                   <th className="py-4 px-4 text-right">Base Neta ($)</th>
                   <th className="py-4 px-3 text-center">% Com.</th>
                   <th className="py-4 px-4 text-right">Comisión ($)</th>
+                  <th className="py-4 px-4 text-right text-sky-900 bg-sky-50/70">Propina ($)</th>
                   <th className="py-4 px-4 text-right">Limpieza Semanal ($)</th>
                   <th className="py-4 px-4 text-right bg-emerald-50 text-emerald-900 font-bold">Pago Neto ($)</th>
                   <th className="py-4 px-3 text-center">Ver</th>
@@ -291,6 +306,11 @@ export const ReportsView: React.FC = () => {
                       {formatCurrency(row.calculatedCommission)}
                     </td>
 
+                    {/* Propina (100% empleado, sin descuento de comisión) */}
+                    <td className="py-4 px-4 text-right whitespace-nowrap font-mono font-bold text-sky-700 bg-sky-50/50">
+                      {(row.totalTips || 0) > 0 ? `+${formatCurrency(row.totalTips)}` : '-'}
+                    </td>
+
                     {/* Deducción de Limpieza Semanal */}
                     <td className="py-4 px-4 text-right whitespace-nowrap font-mono text-red-600 font-semibold">
                       {row.totalCleaningDeduction > 0 ? (
@@ -305,7 +325,7 @@ export const ReportsView: React.FC = () => {
                       )}
                     </td>
 
-                    {/* Pago Neto */}
+                    {/* Pago Neto (Comisión - Limpieza + Propinas) */}
                     <td className="py-4 px-4 text-right whitespace-nowrap font-mono font-bold text-emerald-700 text-base bg-emerald-50">
                       {formatCurrency(row.netEarnings)}
                     </td>
@@ -374,6 +394,12 @@ export const ReportsView: React.FC = () => {
                           <span className="font-mono">-{formatCurrency(ticket.totalProductCost)}</span>
                         </div>
                       )}
+                      {(ticket.tipAmount || 0) > 0 && (
+                        <div className="flex justify-between text-sky-700 text-xs font-semibold">
+                          <span>+ Propina (100% empleado):</span>
+                          <span className="font-mono">+{formatCurrency(ticket.tipAmount || 0)}</span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex justify-between items-center pt-2 border-t border-slate-200 font-bold">
@@ -408,6 +434,7 @@ export const ReportsView: React.FC = () => {
         <ReceiptModal
           transaction={viewingReceipt}
           onClose={() => setViewingReceipt(null)}
+          isAdmin={true}
         />
       )}
     </div>

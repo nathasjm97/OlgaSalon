@@ -157,10 +157,12 @@ export const DailySalesView: React.FC<Props> = ({ session }) => {
                 <DollarSign className="w-5 h-5 text-emerald-600" />
               </div>
               <div className="text-2xl font-bold font-mono tabular-nums text-slate-900">
-                {formatCurrency(summary.totalRevenue)}
+                {formatCurrency(summary.totalCollected)}
               </div>
               <div className="text-xs text-slate-500 mt-1">
-                {summary.totalTransactionsCount} tickets
+                {summary.totalTips > 0
+                  ? `Serv: ${formatCurrency(summary.totalServiceAmount)} · Propinas: ${formatCurrency(summary.totalTips)}`
+                  : `${summary.totalTransactionsCount} tickets`}
               </div>
             </div>
 
@@ -173,7 +175,7 @@ export const DailySalesView: React.FC<Props> = ({ session }) => {
                 {summary.totalServicesCount}
               </div>
               <div className="text-xs text-slate-500 mt-1">
-                Trabajos realizados
+                {summary.totalTransactionsCount} tickets · Serv: {formatCurrency(summary.totalServiceAmount)}
               </div>
             </div>
 
@@ -199,7 +201,9 @@ export const DailySalesView: React.FC<Props> = ({ session }) => {
                 {formatCurrency(summary.totalCommissionsPayable)}
               </div>
               <div className="text-xs text-slate-500 mt-1">
-                Margen Salón: {formatCurrency(summary.salonNetMargin)}
+                {summary.totalTips > 0
+                  ? `+ Propinas: ${formatCurrency(summary.totalTips)} · Margen: ${formatCurrency(summary.salonNetMargin)}`
+                  : `Margen Salón: ${formatCurrency(summary.salonNetMargin)}`}
               </div>
             </div>
           </div>
@@ -212,10 +216,12 @@ export const DailySalesView: React.FC<Props> = ({ session }) => {
                 <DollarSign className="w-5 h-5 text-emerald-600" />
               </div>
               <div className="text-3xl font-bold font-mono tabular-nums text-slate-900">
-                {formatCurrency(summary.totalRevenue)}
+                {formatCurrency(summary.totalCollected)}
               </div>
               <div className="text-xs text-slate-500 mt-1">
-                {summary.totalTransactionsCount} tickets registrados
+                {summary.totalTips > 0
+                  ? `Servicios: ${formatCurrency(summary.totalServiceAmount)} · Propinas: ${formatCurrency(summary.totalTips)}`
+                  : `${summary.totalTransactionsCount} tickets registrados`}
               </div>
             </div>
 
@@ -422,9 +428,16 @@ export const DailySalesView: React.FC<Props> = ({ session }) => {
                       </div>
                     </td>
 
-                    {/* Monto Cobrado al Cliente */}
-                    <td className="py-3.5 px-4 text-right font-mono tabular-nums font-bold text-slate-900 text-base whitespace-nowrap">
-                      {formatCurrency(tx.totalServiceAmount)}
+                    {/* Monto Cobrado al Cliente (Servicios + Propina) */}
+                    <td className="py-3.5 px-4 text-right font-mono tabular-nums whitespace-nowrap">
+                      <div className="font-bold text-slate-900 text-base">
+                        {formatCurrency(tx.totalTransactionAmount ?? (tx.totalServiceAmount + (tx.tipAmount || 0)))}
+                      </div>
+                      {(tx.tipAmount || 0) > 0 && (
+                        <div className="text-[11px] font-semibold text-sky-700 mt-0.5">
+                          Serv: {formatCurrency(tx.totalServiceAmount)} · Prop: +{formatCurrency(tx.tipAmount || 0)}
+                        </div>
+                      )}
                     </td>
 
                     {/* Columnas financieras para la Dueña (OLGA) */}

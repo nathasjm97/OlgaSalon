@@ -80,15 +80,37 @@ export const ReceiptModal: React.FC<Props> = ({ transaction, onClose, isAdmin = 
           </div>
 
           <div className="border-t border-dashed border-slate-300 pt-3 space-y-1 text-xs">
+            {(transaction.tipAmount || 0) > 0 && (
+              <>
+                <div className="flex justify-between text-slate-600">
+                  <span>Subtotal Servicios:</span>
+                  <span className="tabular-nums">{formatCurrency(transaction.totalServiceAmount)}</span>
+                </div>
+                <div className="flex justify-between text-slate-700 font-semibold">
+                  <span>Propina:</span>
+                  <span className="tabular-nums">+{formatCurrency(transaction.tipAmount || 0)}</span>
+                </div>
+              </>
+            )}
             <div className="flex justify-between font-bold text-base text-slate-900 border-t border-slate-200 pt-1">
               <span>TOTAL:</span>
-              <span className="tabular-nums">{formatCurrency(transaction.totalTransactionAmount)}</span>
+              <span className="tabular-nums">
+                {formatCurrency(transaction.totalTransactionAmount ?? (transaction.totalServiceAmount + (transaction.tipAmount || 0)))}
+              </span>
             </div>
             {isAdmin && (
-              <div className="flex justify-between text-emerald-700 font-semibold pt-1">
-                <span>Comisión Empleado:</span>
-                <span className="tabular-nums">{formatCurrency(transaction.totalCommissionEarned)}</span>
-              </div>
+              <>
+                <div className="flex justify-between text-emerald-700 font-semibold pt-1">
+                  <span>Comisión Empleado:</span>
+                  <span className="tabular-nums">{formatCurrency(transaction.totalCommissionEarned)}</span>
+                </div>
+                {(transaction.tipAmount || 0) > 0 && (
+                  <div className="flex justify-between text-sky-700 font-semibold">
+                    <span>Propina Empleado (100%):</span>
+                    <span className="tabular-nums">{formatCurrency(transaction.tipAmount || 0)}</span>
+                  </div>
+                )}
+              </>
             )}
           </div>
 

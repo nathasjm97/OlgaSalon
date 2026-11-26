@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import {
   Employee,
   ServiceCatalogItem,
@@ -13,9 +13,13 @@ import {
   INITIAL_SERVICES,
   INITIAL_PRODUCTS,
   getInitialTransactions,
+  DEMO_EMPLOYEE_IDS,
+  DEMO_SERVICE_IDS,
+  DEMO_PRODUCT_IDS,
+  DEMO_TRANSACTION_IDS,
 } from '../data/seedData';
 import { getTodayDateString } from '../utils/formatters';
-import { fetchServerData, saveServerData } from '../services/api';
+import { fetchServerData, saveServerData, SalonSyncPayload } from '../services/api';
 
 interface SalonContextType {
   activeTab: ActiveTab;
@@ -65,7 +69,62 @@ const STORAGE_KEYS = {
   SERVICES: 'olga_salon_services_v3',
   PRODUCTS: 'olga_salon_products_v3',
   TRANSACTIONS: 'olga_salon_transactions_v3',
+  UPDATED_AT: 'olga_salon_updated_at_v3',
+  DEMO_PURGED: 'olga_demo_purged_v1',
 };
+
+function hasAnySalonData(data: {
+  employees: Employee[];
+  services: ServiceCatalogItem[];
+  products: ProductCatalogItem[];
+  transactions: TransactionEntry[];
+}): boolean {
+  return (
+    data.employees.length > 0 ||
+    data.services.length > 0 ||
+    data.products.length > 0 ||
+    data.transactions.length > 0
+  );
+}
+
+function purgeDemoRecords<T extends {
+  employees: Employee[];
+  services: ServiceCatalogItem[];
+  products: ProductCatalogItem[];
+  transactions: TransactionEntry[];
+}>(data: T): { cleaned: T; changed: boolean } {
+  const realTransactions = data.transactions.filter(t => !DEMO_TRANSACTION_IDS.has(t.id));
+
+  const referencedEmployeeIds = new Set(realTransactions.map(t => t.employeeId));
+  const referencedServiceIds = new Set(
+    realTransactions.flatMap(t => t.services.map(s => s.serviceId))
+  );
+
+  const cleanedEmployees = data.employees.filter(
+    e => !DEMO_EMPLOYEE_IDS.has(e.id) || referencedEmployeeIds.has(e.id)
+  );
+  const cleanedServices = data.services.filter(
+    s => !DEMO_SERVICE_IDS.has(s.id) || referencedServiceIds.has(s.id)
+  );
+  const cleanedProducts = data.products.filter(p => !DEMO_PRODUCT_IDS.has(p.id));
+
+  const changed =
+    cleanedEmployees.length !== data.employees.length ||
+    cleanedServices.length !== data.services.length ||
+    cleanedProducts.length !== data.products.length ||
+    realTransactions.length !== data.transactions.length;
+
+  return {
+    cleaned: {
+      ...data,
+      employees: cleanedEmployees,
+      services: cleanedServices,
+      products: cleanedProducts,
+      transactions: realTransactions,
+    },
+    changed,
+  };
+}
 
 // Helper to determine year-week string (e.g., '2026-W45')
 function getYearWeekKey(dateStr: string): string {
@@ -90,105 +149,244 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const [activeTab, setActiveTab] = useState<ActiveTab>('ventas');
   const [isNewSaleModalOpen, setIsNewSaleModalOpen] = useState(false);
 
-  const [employees, setEmployees] = useState<Employee[]>(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEYS.EMPLOYEES);
-      return stored ? JSON.parse(stored) : INITIAL_EMPLOYEES;
-    } catch {
-      return INITIAL_EMPLOYEES;
-    }
-  });
+  const loadInitialLocalData = () => {
+    let emp: Employee[] = INITIAL_EMPLOYEES;
+    let srv: ServiceCatalogItem[] = INITIAL_SERVICES;
+    let prod: ProductCatalogItem[] = INITIAL_PRODUCTS;
+    let tx: TransactionEntry[] = getInitialTransactions();
 
-  const [services, setServices] = useState<ServiceCatalogItem[]>(() => {
     try {
-      const stored = localStorage.getItem(STORAGE_KEYS.SERVICES);
-      return stored ? JSON.parse(stored) : INITIAL_SERVICES;
+      const sEmp = localStorage.getItem(STORAGE_KEYS.EMPLOYEES);
+      const sSrv = localStorage.getItem(STORAGE_KEYS.SERVICES);
+      const sProd = localStorage.getItem(STORAGE_KEYS.PRODUCTS);
+      const sTx = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
+      if (sEmp) emp = JSON.parse(sEmp);
+      if (sSrv) srv = JSON.parse(sSrv);
+      if (sProd) prod = JSON.parse(sProd);
+      if (sTx) tx = JSON.parse(sTx);
     } catch {
-      return INITIAL_SERVICES;
+      // ignore parse errors
     }
-  });
 
-  const [products, setProducts] = useState<ProductCatalogItem[]>(() => {
+    // Limpieza única de los datos de prueba anteriores sin borrar datos reales del salón
     try {
-      const stored = localStorage.getItem(STORAGE_KEYS.PRODUCTS);
-      return stored ? JSON.parse(stored) : INITIAL_PRODUCTS;
+      if (!localStorage.getItem(STORAGE_KEYS.DEMO_PURGED)) {
+        const { cleaned, changed } = purgeDemoRecords({
+          employees: emp,
+          services: srv,
+          products: prod,
+          transactions: tx,
+        });
+        emp = cleaned.employees;
+        srv = cleaned.services;
+        prod = cleaned.products;
+        tx = cleaned.transactions;
+        localStorage.setItem(STORAGE_KEYS.DEMO_PURGED, '1');
+        if (changed) {
+          localStorage.setItem(STORAGE_KEYS.EMPLOYEES, JSON.stringify(emp));
+          localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(srv));
+          localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(prod));
+          localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(tx));
+        }
+      }
     } catch {
-      return INITIAL_PRODUCTS;
+      // ignore storage errors
     }
-  });
 
-  const [transactions, setTransactions] = useState<TransactionEntry[]>(() => {
+    return { emp, srv, prod, tx };
+  };
+
+  const initialLocal = useRef(loadInitialLocalData());
+  const [employees, setEmployees] = useState<Employee[]>(initialLocal.current.emp);
+  const [services, setServices] = useState<ServiceCatalogItem[]>(initialLocal.current.srv);
+  const [products, setProducts] = useState<ProductCatalogItem[]>(initialLocal.current.prod);
+  const [transactions, setTransactions] = useState<TransactionEntry[]>(initialLocal.current.tx);
+
+  // Control flags to prevent empty-overwrite races on mount or across devices
+  const isHydratedRef = useRef(false);
+  const isDirtyRef = useRef(false);
+  const lastUpdatedAtRef = useRef<string>(
+    (() => {
+      try {
+        return localStorage.getItem(STORAGE_KEYS.UPDATED_AT) || '';
+      } catch {
+        return '';
+      }
+    })()
+  );
+
+  const persistLocalSnapshot = (
+    emp: Employee[],
+    srv: ServiceCatalogItem[],
+    prod: ProductCatalogItem[],
+    tx: TransactionEntry[],
+    updatedAt?: string
+  ) => {
     try {
-      const stored = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
-      return stored ? JSON.parse(stored) : getInitialTransactions();
-    } catch {
-      return getInitialTransactions();
+      localStorage.setItem(STORAGE_KEYS.EMPLOYEES, JSON.stringify(emp));
+      localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(srv));
+      localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(prod));
+      localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(tx));
+      if (updatedAt) {
+        localStorage.setItem(STORAGE_KEYS.UPDATED_AT, updatedAt);
+        lastUpdatedAtRef.current = updatedAt;
+      }
+    } catch (e) {
+      console.error('Error saving local snapshot:', e);
     }
-  });
+  };
 
-  // Initial fetch from server to support multi-device persistence
+  const applyServerSnapshot = (serverData: SalonSyncPayload) => {
+    setEmployees(serverData.employees);
+    setServices(serverData.services);
+    setProducts(serverData.products);
+    setTransactions(serverData.transactions);
+    persistLocalSnapshot(
+      serverData.employees,
+      serverData.services,
+      serverData.products,
+      serverData.transactions,
+      serverData.updatedAt
+    );
+  };
+
+  // Initial fetch from server & cross-device sync
   useEffect(() => {
     let isMounted = true;
+
     async function initSync() {
-      const serverData = await fetchServerData();
+      const rawServerData = await fetchServerData();
       if (!isMounted) return;
-      if (serverData) {
-        if (serverData.employees?.length) setEmployees(serverData.employees);
-        if (serverData.services?.length) setServices(serverData.services);
-        if (serverData.products?.length) setProducts(serverData.products);
-        if (serverData.transactions?.length) setTransactions(serverData.transactions);
-      } else {
-        // Seed server with current local state if server has no file yet
-        saveServerData({
-          employees,
-          services,
-          products,
-          transactions,
-          updatedAt: new Date().toISOString(),
+
+      const localState = {
+        employees: initialLocal.current.emp,
+        services: initialLocal.current.srv,
+        products: initialLocal.current.prod,
+        transactions: initialLocal.current.tx,
+      };
+      const localHasData = hasAnySalonData(localState);
+
+      if (rawServerData) {
+        // Purge any lingering demo IDs from server data if still present
+        const { cleaned: serverCleaned, changed: serverHadDemo } = purgeDemoRecords(rawServerData);
+        const serverHasData = hasAnySalonData(serverCleaned);
+
+        if (serverHasData) {
+          const serverUpdatedAt = serverCleaned.updatedAt || '';
+          const localUpdatedAt = lastUpdatedAtRef.current || '';
+
+          // If local is empty OR server is newer/equal OR we just cleaned demo data from server, adopt server state
+          if (!localHasData || !localUpdatedAt || serverUpdatedAt >= localUpdatedAt || serverHadDemo) {
+            applyServerSnapshot(serverCleaned);
+            if (serverHadDemo) {
+              const cleanTimestamp = new Date().toISOString();
+              lastUpdatedAtRef.current = cleanTimestamp;
+              localStorage.setItem(STORAGE_KEYS.UPDATED_AT, cleanTimestamp);
+              await saveServerData({
+                ...serverCleaned,
+                updatedAt: cleanTimestamp,
+                forceClear: true,
+              });
+            }
+          } else {
+            // Local device has newer unsaved changes than server -> push local to server
+            await saveServerData({
+              ...localState,
+              updatedAt: localUpdatedAt,
+            });
+          }
+        } else if (localHasData) {
+          // Server had only empty/demo data, while this device has real data -> restore server
+          const now = lastUpdatedAtRef.current || new Date().toISOString();
+          lastUpdatedAtRef.current = now;
+          localStorage.setItem(STORAGE_KEYS.UPDATED_AT, now);
+          await saveServerData({
+            ...localState,
+            updatedAt: now,
+            forceClear: true,
+          });
+        } else if (serverHadDemo) {
+          // Server had demo records and both are now empty -> persist clean empty state on server
+          const now = new Date().toISOString();
+          lastUpdatedAtRef.current = now;
+          localStorage.setItem(STORAGE_KEYS.UPDATED_AT, now);
+          await saveServerData({
+            ...serverCleaned,
+            updatedAt: now,
+            forceClear: true,
+          });
+        }
+      } else if (localHasData) {
+        // Server returned null (e.g. fresh deploy on ephemeral storage) -> automatically restore from device!
+        const now = lastUpdatedAtRef.current || new Date().toISOString();
+        lastUpdatedAtRef.current = now;
+        localStorage.setItem(STORAGE_KEYS.UPDATED_AT, now);
+        await saveServerData({
+          ...localState,
+          updatedAt: now,
         });
       }
+
+      isHydratedRef.current = true;
     }
+
     initSync();
 
-    // Auto-refresh when tab gains focus so other devices' sales reflect immediately
-    const handleFocus = async () => {
-      const serverData = await fetchServerData();
-      if (!isMounted || !serverData) return;
-      if (serverData.transactions && serverData.transactions.length !== transactions.length) {
-        setTransactions(serverData.transactions);
+    const pullLatestFromServer = async () => {
+      if (!isHydratedRef.current || isDirtyRef.current) return;
+      const rawServerData = await fetchServerData();
+      if (!isMounted || !rawServerData || isDirtyRef.current) return;
+      const { cleaned: serverCleaned } = purgeDemoRecords(rawServerData);
+      if (!hasAnySalonData(serverCleaned)) return;
+
+      if (serverCleaned.updatedAt && serverCleaned.updatedAt > lastUpdatedAtRef.current) {
+        applyServerSnapshot(serverCleaned);
       }
     };
-    window.addEventListener('focus', handleFocus);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        pullLatestFromServer();
+      }
+    };
+
+    window.addEventListener('focus', pullLatestFromServer);
+    document.addEventListener('visibilitychange', handleVisibility);
+    const intervalId = window.setInterval(pullLatestFromServer, 20000);
 
     return () => {
       isMounted = false;
-      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('focus', pullLatestFromServer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.clearInterval(intervalId);
     };
   }, []);
 
-  // Save changes to localStorage and send update to server
+  // Save ONLY when user actually performs a mutation (never overwrite server on initial mount)
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.EMPLOYEES, JSON.stringify(employees));
-      localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(services));
-      localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
-      localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
+    if (!isHydratedRef.current || !isDirtyRef.current) return;
+    isDirtyRef.current = false;
 
-      // Push to server database for cross-device synchronization
-      saveServerData({
-        employees,
-        services,
-        products,
-        transactions,
-        updatedAt: new Date().toISOString(),
-      });
-    } catch (e) {
-      console.error('Error saving salon data:', e);
-    }
+    const now = new Date().toISOString();
+    persistLocalSnapshot(employees, services, products, transactions, now);
+
+    saveServerData({
+      employees,
+      services,
+      products,
+      transactions,
+      updatedAt: now,
+      forceClear: true,
+    }).then(res => {
+      if (res.skippedEmptyOverwrite && res.existing) {
+        applyServerSnapshot(res.existing);
+      }
+    });
   }, [employees, services, products, transactions]);
 
   // Employee CRUD
   const addEmployee = (empData: Omit<Employee, 'id' | 'createdAt'>) => {
+    isDirtyRef.current = true;
     const newEmp: Employee = {
       ...empData,
       id: `emp-${Date.now()}`,
@@ -198,12 +396,14 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const updateEmployee = (id: string, empData: Partial<Employee>) => {
+    isDirtyRef.current = true;
     setEmployees(prev =>
       prev.map(emp => (emp.id === id ? { ...emp, ...empData } : emp))
     );
   };
 
   const deleteEmployee = (id: string): { success: boolean; message?: string } => {
+    isDirtyRef.current = true;
     const hasTransactions = transactions.some(t => t.employeeId === id);
     if (hasTransactions) {
       setEmployees(prev =>
@@ -220,6 +420,7 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   // Services Catalog CRUD
   const addService = (srvData: Omit<ServiceCatalogItem, 'id'>) => {
+    isDirtyRef.current = true;
     const newSrv: ServiceCatalogItem = {
       ...srvData,
       id: `srv-${Date.now()}`,
@@ -228,17 +429,20 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const updateService = (id: string, srvData: Partial<ServiceCatalogItem>) => {
+    isDirtyRef.current = true;
     setServices(prev =>
       prev.map(srv => (srv.id === id ? { ...srv, ...srvData } : srv))
     );
   };
 
   const deleteService = (id: string) => {
+    isDirtyRef.current = true;
     setServices(prev => prev.filter(srv => srv.id !== id));
   };
 
   // Products / Insumos Catalog CRUD
   const addProduct = (prodData: Omit<ProductCatalogItem, 'id'>) => {
+    isDirtyRef.current = true;
     const newProd: ProductCatalogItem = {
       ...prodData,
       id: `prod-${Date.now()}`,
@@ -247,17 +451,20 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const updateProduct = (id: string, prodData: Partial<ProductCatalogItem>) => {
+    isDirtyRef.current = true;
     setProducts(prev =>
       prev.map(prod => (prod.id === id ? { ...prod, ...prodData } : prod))
     );
   };
 
   const deleteProduct = (id: string) => {
+    isDirtyRef.current = true;
     setProducts(prev => prev.filter(prod => prod.id !== id));
   };
 
   // Transaction CRUD
   const addTransaction = (txData: Omit<TransactionEntry, 'id' | 'ticketNumber' | 'createdAt'>): TransactionEntry => {
+    isDirtyRef.current = true;
     const nextTicketNum = `TK-${1000 + transactions.length + 1}`;
 
     const newTx: TransactionEntry = {
@@ -273,21 +480,24 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const updateTransaction = (id: string, txData: Partial<TransactionEntry>) => {
+    isDirtyRef.current = true;
     setTransactions(prev =>
       prev.map(tx => (tx.id === id ? { ...tx, ...txData } : tx))
     );
   };
 
   const deleteTransaction = (id: string) => {
+    isDirtyRef.current = true;
     setTransactions(prev => prev.filter(tx => tx.id !== id));
   };
 
   // Daily Financial Summary
   const getDailySummary = (targetDate?: string): DailyFinancialSummary => {
     const date = targetDate || getTodayDateString();
-    const dayTransactions = transactions.filter(t => t.date === date);
+    const dayTransactions = transactions.filter(t => date === 'all' || t.date === date);
 
     let totalServiceAmount = 0;
+    let totalTips = 0;
     let totalProductCostConsumed = 0;
     let totalCommissionableBase = 0;
     let totalServicesCount = 0;
@@ -301,25 +511,32 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     };
 
     dayTransactions.forEach(tx => {
+      const tip = tx.tipAmount || 0;
+      const collected = tx.totalTransactionAmount ?? (tx.totalServiceAmount + tip);
+
       totalServiceAmount += tx.totalServiceAmount;
+      totalTips += tip;
       totalProductCostConsumed += tx.totalProductCost;
       totalCommissionableBase += tx.totalCommissionableBase;
       totalServicesCount += tx.services.length;
       totalCommissionsPayable += tx.totalCommissionEarned;
 
       if (tx.paymentMethod in paymentTotals) {
-        paymentTotals[tx.paymentMethod] += tx.totalTransactionAmount;
+        paymentTotals[tx.paymentMethod] += collected;
       } else {
-        paymentTotals.otro += tx.totalTransactionAmount;
+        paymentTotals.otro += collected;
       }
     });
 
     const totalRevenue = totalServiceAmount;
+    const totalCollected = totalServiceAmount + totalTips;
     const salonNetMargin = totalRevenue - totalCommissionsPayable;
 
     return {
       date,
       totalRevenue,
+      totalCollected,
+      totalTips,
       totalServicesCount,
       totalServiceAmount,
       totalProductCostConsumed,
@@ -333,6 +550,7 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   // Employee Performance Report over date range
   // NOTE: Weekly Cleaning Cost is deducted per active week in range
+  // NOTE: Tips (Propinas) are 100% for the employee and never reduce or enter commission math
   const getEmployeePerformance = (startDate: string, endDate: string): EmployeePerformanceSummary[] => {
     const filteredTx = transactions.filter(t => {
       return t.date >= startDate && t.date <= endDate;
@@ -349,12 +567,14 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       let totalProductCostDeducted = 0;
       let totalServicesRendered = 0;
       let calculatedCommission = 0;
+      let totalTips = 0;
 
       empTickets.forEach(ticket => {
         totalServiceRevenue += ticket.totalServiceAmount;
         totalProductCostDeducted += ticket.totalProductCost;
         totalServicesRendered += ticket.services.length;
         calculatedCommission += ticket.totalCommissionEarned;
+        totalTips += ticket.tipAmount || 0;
       });
 
       const totalCommissionableBase = Math.max(0, totalServiceRevenue - totalProductCostDeducted);
@@ -362,11 +582,12 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       // Weekly cleaning cost deduction: weeksCount * emp.weeklyCleaningCost
       const totalCleaningDeduction = weeksCount * emp.weeklyCleaningCost;
 
-      // Net earnings = calculatedCommission - totalCleaningDeduction
-      const netEarnings = Math.max(0, calculatedCommission - totalCleaningDeduction);
+      // Net commission after cleaning, plus 100% of tips (tips never penalized)
+      const netCommissionAfterCleaning = Math.max(0, calculatedCommission - totalCleaningDeduction);
+      const netEarnings = netCommissionAfterCleaning + totalTips;
 
-      // Salon retained = Total Service Revenue - Net Earnings
-      const salonRetainedRevenue = totalServiceRevenue - netEarnings;
+      // Salon retained = Total Service Revenue - Net Commission paid from services
+      const salonRetainedRevenue = totalServiceRevenue - netCommissionAfterCleaning;
 
       return {
         employeeId: emp.id,
@@ -380,6 +601,7 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         totalProductCostDeducted,
         totalCommissionableBase,
         calculatedCommission,
+        totalTips,
         totalCleaningDeduction,
         netEarnings,
         salonRetainedRevenue,
@@ -390,14 +612,11 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const openNewSaleModal = () => setIsNewSaleModalOpen(true);
 
   const resetToDemoData = () => {
-    localStorage.removeItem(STORAGE_KEYS.EMPLOYEES);
-    localStorage.removeItem(STORAGE_KEYS.SERVICES);
-    localStorage.removeItem(STORAGE_KEYS.PRODUCTS);
-    localStorage.removeItem(STORAGE_KEYS.TRANSACTIONS);
-    setEmployees(INITIAL_EMPLOYEES);
-    setServices(INITIAL_SERVICES);
-    setProducts(INITIAL_PRODUCTS);
-    setTransactions(getInitialTransactions());
+    isDirtyRef.current = true;
+    setEmployees([]);
+    setServices([]);
+    setProducts([]);
+    setTransactions([]);
   };
 
   return (

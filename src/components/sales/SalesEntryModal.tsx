@@ -20,8 +20,9 @@ export const SalesEntryModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const [transactionDate, setTransactionDate] = useState<string>(getTodayDateString());
   const [transactionTime, setTransactionTime] = useState<string>(getCurrentTimeString());
 
-  // Servicios realizados en el ticket
+  // Servicios realizados en el ticket y propina opcional
   const [selectedServices, setSelectedServices] = useState<TransactionServiceItem[]>([]);
+  const [tipAmount, setTipAmount] = useState<number>(0);
   const [errorMessage, setErrorMessage] = useState<string>('');
 
   useEffect(() => {
@@ -29,12 +30,17 @@ export const SalesEntryModal: React.FC<Props> = ({ isOpen, onClose }) => {
       setTransactionDate(getTodayDateString());
       setTransactionTime(getCurrentTimeString());
       setErrorMessage('');
+      setTipAmount(0);
 
-      if (activeEmployees.length > 0 && !employeeId) {
-        setEmployeeId(activeEmployees[0].id);
+      if (activeEmployees.length > 0) {
+        if (!employeeId || !activeEmployees.some(e => e.id === employeeId)) {
+          setEmployeeId(activeEmployees[0].id);
+        }
+      } else {
+        setEmployeeId('');
       }
 
-      if (selectedServices.length === 0 && services.length > 0) {
+      if (services.length > 0) {
         const defaultSrv = services[0];
         setSelectedServices([
           {
@@ -46,9 +52,11 @@ export const SalesEntryModal: React.FC<Props> = ({ isOpen, onClose }) => {
             netCommissionableBase: defaultSrv.defaultPrice || 40.0,
           },
         ]);
+      } else {
+        setSelectedServices([]);
       }
     }
-  }, [isOpen, services]);
+  }, [isOpen, services, employees]);
 
   if (!isOpen) return null;
 
@@ -120,8 +128,14 @@ export const SalesEntryModal: React.FC<Props> = ({ isOpen, onClose }) => {
     );
   };
 
-  // Cálculo del Total a Cobrar (solo suma de servicios)
+  const handleTipChange = (tipStr: string) => {
+    const val = parseFloat(tipStr);
+    setTipAmount(isNaN(val) ? 0 : Math.max(0, val));
+  };
+
+  // Cálculo del Total a Cobrar (servicios + propina; la propina no afecta ni resta la comisión)
   const totalServiceAmount = selectedServices.reduce((acc, curr) => acc + (curr.serviceAmount || 0), 0);
+  const totalCollected = totalServiceAmount + (tipAmount || 0);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,6 +152,7 @@ export const SalesEntryModal: React.FC<Props> = ({ isOpen, onClose }) => {
     }
 
     const performingEmp = employees.find(e => e.id === employeeId);
+    // La comisión se calcula únicamente sobre el monto de los servicios (sin restar ni gravar la propina)
     const initialCommission = (totalServiceAmount * commissionPercentage) / 100;
 
     addTransaction({
@@ -153,7 +168,8 @@ export const SalesEntryModal: React.FC<Props> = ({ isOpen, onClose }) => {
       totalProductCost: 0, // Se gestiona al final del día por la dueña
       totalCommissionableBase: totalServiceAmount,
       totalCommissionEarned: initialCommission,
-      totalTransactionAmount: totalServiceAmount,
+      tipAmount: tipAmount || 0,
+      totalTransactionAmount: totalCollected,
       date: transactionDate,
       time: transactionTime,
     });
@@ -271,6 +287,14 @@ export const SalesEntryModal: React.FC<Props> = ({ isOpen, onClose }) => {
             </div>
 
             <div className="space-y-3">
+              {activeEmployees.length === 0 || services.length === 0 ? (
+                <div className="p-4 bg-amber-50 border border-amber-300 rounded-xl text-sm text-amber-950 font-medium">
+                  {activeEmployees.length === 0
+                    ? 'Aún no hay empleados registrados. La dueña debe agregar al menos un empleado en el menú "Empleados".'
+                    : 'Aún no hay servicios registrados. La dueña debe agregar servicios en "Precios e Insumos".'}
+                </div>
+              ) : null}
+
               {selectedServices.map((item, index) => (
                 <div
                   key={item.id}
@@ -338,14 +362,54 @@ export const SalesEntryModal: React.FC<Props> = ({ isOpen, onClose }) => {
             </div>
           </div>
 
-          {/* Cuadro Final: Solo Total a Cobrar */}
-          <div className="p-4 bg-slate-900 text-white rounded-xl flex items-center justify-between">
-            <span className="text-base font-semibold text-slate-300">
-              Total a Cobrar:
-            </span>
-            <span className="text-2xl font-bold font-mono tabular-nums text-white">
-              {formatCurrency(totalServiceAmount)}
-            </span>
+          {/* Campo de Propina (Opcional) */}
+          <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <label htmlFor="tip-amount-input" className="block text-sm font-bold text-slate-900">
+                Propina ($)
+              </label>
+              <span className="text-xs text-slate-500">Opcional</span>
+            </div>
+
+            <div className="relative w-full sm:w-44">
+              <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500 font-bold">
+                $
+              </span>
+              <input
+                id="tip-amount-input"
+                type="number"
+                step="0.01"
+                min="0"
+                value={tipAmount === 0 ? '' : tipAmount}
+                onChange={e => handleTipChange(e.target.value)}
+                placeholder="0.00"
+                className="w-full pl-7 pr-3 py-2.5 bg-white border border-slate-300 rounded-lg text-base font-bold font-mono tabular-nums text-slate-900"
+              />
+            </div>
+          </div>
+
+          {/* Cuadro Final: Montos de Servicios, Propina y Total a Cobrar */}
+          <div className="p-4 bg-slate-900 text-white rounded-xl space-y-2">
+            {tipAmount > 0 && (
+              <>
+                <div className="flex items-center justify-between text-sm text-slate-300">
+                  <span>Servicios:</span>
+                  <span className="font-mono tabular-nums">{formatCurrency(totalServiceAmount)}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm text-amber-300">
+                  <span>Propina:</span>
+                  <span className="font-mono tabular-nums">+{formatCurrency(tipAmount)}</span>
+                </div>
+              </>
+            )}
+            <div className={`flex items-center justify-between ${tipAmount > 0 ? 'pt-2 border-t border-slate-800' : ''}`}>
+              <span className="text-base font-semibold text-slate-300">
+                Total a Cobrar:
+              </span>
+              <span className="text-2xl font-bold font-mono tabular-nums text-white">
+                {formatCurrency(totalCollected)}
+              </span>
+            </div>
           </div>
 
           {/* Botones de acción */}
