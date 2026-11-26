@@ -32,8 +32,12 @@ export const SalesEntryModal: React.FC<Props> = ({ isOpen, onClose }) => {
       setErrorMessage('');
       setTipAmount(0);
 
-      if (activeEmployees.length > 0 && !employeeId) {
-        setEmployeeId(activeEmployees[0].id);
+      if (activeEmployees.length > 0) {
+        if (!employeeId || !activeEmployees.some(e => e.id === employeeId)) {
+          setEmployeeId(activeEmployees[0].id);
+        }
+      } else {
+        setEmployeeId('');
       }
 
       if (services.length > 0) {
@@ -48,9 +52,11 @@ export const SalesEntryModal: React.FC<Props> = ({ isOpen, onClose }) => {
             netCommissionableBase: defaultSrv.defaultPrice || 40.0,
           },
         ]);
+      } else {
+        setSelectedServices([]);
       }
     }
-  }, [isOpen, services]);
+  }, [isOpen, services, employees]);
 
   if (!isOpen) return null;
 
@@ -281,6 +287,14 @@ export const SalesEntryModal: React.FC<Props> = ({ isOpen, onClose }) => {
             </div>
 
             <div className="space-y-3">
+              {activeEmployees.length === 0 || services.length === 0 ? (
+                <div className="p-4 bg-amber-50 border border-amber-300 rounded-xl text-sm text-amber-950 font-medium">
+                  {activeEmployees.length === 0
+                    ? 'Aún no hay empleados registrados. La dueña debe agregar al menos un empleado en el menú "Empleados".'
+                    : 'Aún no hay servicios registrados. La dueña debe agregar servicios en "Precios e Insumos".'}
+                </div>
+              ) : null}
+
               {selectedServices.map((item, index) => (
                 <div
                   key={item.id}

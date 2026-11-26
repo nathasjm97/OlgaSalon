@@ -93,7 +93,7 @@ export const LoginScreen: React.FC<Props> = ({ onSuccess }) => {
                     : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                 }`}
               >
-                OLGA (Dueña)
+                Gestión
               </button>
 
               <button
