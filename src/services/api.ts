@@ -6,13 +6,6 @@ export interface SalonSyncPayload {
   products: ProductCatalogItem[];
   transactions: TransactionEntry[];
   updatedAt: string;
-  forceClear?: boolean;
-}
-
-export interface SaveServerResponse {
-  ok: boolean;
-  skippedEmptyOverwrite?: boolean;
-  existing?: SalonSyncPayload;
 }
 
 /**
@@ -21,22 +14,16 @@ export interface SaveServerResponse {
 export async function fetchServerData(): Promise<SalonSyncPayload | null> {
   try {
     const res = await fetch('/api/data', {
-      headers: { Accept: 'application/json' },
-      cache: 'no-store',
+      headers: { 'Accept': 'application/json' },
     });
     if (!res.ok) return null;
     const data = await res.json();
-    if (
-      data &&
-      Array.isArray(data.employees) &&
-      Array.isArray(data.services) &&
-      Array.isArray(data.products) &&
-      Array.isArray(data.transactions)
-    ) {
+    if (data && data.employees && data.transactions) {
       return data as SalonSyncPayload;
     }
     return null;
   } catch {
+    // Pure client or offline mode fallback
     return null;
   }
 }
@@ -44,21 +31,15 @@ export async function fetchServerData(): Promise<SalonSyncPayload | null> {
 /**
  * Saves the shared salon database to the server so all devices share the same data
  */
-export async function saveServerData(payload: SalonSyncPayload): Promise<SaveServerResponse> {
+export async function saveServerData(payload: SalonSyncPayload): Promise<boolean> {
   try {
     const res = await fetch('/api/data', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) return { ok: false };
-    const json = await res.json();
-    return {
-      ok: Boolean(json.success),
-      skippedEmptyOverwrite: Boolean(json.skippedEmptyOverwrite),
-      existing: json.existing,
-    };
+    return res.ok;
   } catch {
-    return { ok: false };
+    return false;
   }
 }

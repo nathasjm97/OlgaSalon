@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import {
   Employee,
   ServiceCatalogItem,
@@ -8,14 +8,14 @@ import {
   DailyFinancialSummary,
   ActiveTab,
 } from '../types';
-import { getTodayDateString } from '../utils/formatters';
-import { fetchServerData, saveServerData, SalonSyncPayload } from '../services/api';
 import {
   INITIAL_EMPLOYEES,
   INITIAL_SERVICES,
   INITIAL_PRODUCTS,
   getInitialTransactions,
 } from '../data/seedData';
+import { getTodayDateString } from '../utils/formatters';
+import { fetchServerData, saveServerData } from '../services/api';
 
 interface SalonContextType {
   activeTab: ActiveTab;
@@ -65,23 +65,7 @@ const STORAGE_KEYS = {
   SERVICES: 'olga_salon_services_v3',
   PRODUCTS: 'olga_salon_products_v3',
   TRANSACTIONS: 'olga_salon_transactions_v3',
-  UPDATED_AT: 'olga_salon_updated_at_v3',
-  MINIMAL_SEED_APPLIED: 'olga_minimal_seed_v1',
 };
-
-function hasAnySalonData(data: {
-  employees: Employee[];
-  services: ServiceCatalogItem[];
-  products: ProductCatalogItem[];
-  transactions: TransactionEntry[];
-}): boolean {
-  return (
-    data.employees.length > 0 ||
-    data.services.length > 0 ||
-    data.products.length > 0 ||
-    data.transactions.length > 0
-  );
-}
 
 // Helper to determine year-week string (e.g., '2026-W45')
 function getYearWeekKey(dateStr: string): string {
@@ -106,214 +90,105 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const [activeTab, setActiveTab] = useState<ActiveTab>('ventas');
   const [isNewSaleModalOpen, setIsNewSaleModalOpen] = useState(false);
 
-  const loadInitialLocalData = () => {
-    let emp: Employee[] = [];
-    let srv: ServiceCatalogItem[] = [];
-    let prod: ProductCatalogItem[] = [];
-    let tx: TransactionEntry[] = [];
-
+  const [employees, setEmployees] = useState<Employee[]>(() => {
     try {
-      const sEmp = localStorage.getItem(STORAGE_KEYS.EMPLOYEES);
-      const sSrv = localStorage.getItem(STORAGE_KEYS.SERVICES);
-      const sProd = localStorage.getItem(STORAGE_KEYS.PRODUCTS);
-      const sTx = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
-      if (sEmp) emp = JSON.parse(sEmp);
-      if (sSrv) srv = JSON.parse(sSrv);
-      if (sProd) prod = JSON.parse(sProd);
-      if (sTx) tx = JSON.parse(sTx);
+      const stored = localStorage.getItem(STORAGE_KEYS.EMPLOYEES);
+      return stored ? JSON.parse(stored) : INITIAL_EMPLOYEES;
     } catch {
-      // ignore parse errors
+      return INITIAL_EMPLOYEES;
     }
+  });
 
-    let seededOnMount = false;
-    const localHasStoredData = hasAnySalonData({
-      employees: emp,
-      services: srv,
-      products: prod,
-      transactions: tx,
-    });
-
+  const [services, setServices] = useState<ServiceCatalogItem[]>(() => {
     try {
-      if (localHasStoredData) {
-        localStorage.setItem(STORAGE_KEYS.MINIMAL_SEED_APPLIED, '1');
-      } else if (!localStorage.getItem(STORAGE_KEYS.MINIMAL_SEED_APPLIED)) {
-        emp = INITIAL_EMPLOYEES;
-        srv = INITIAL_SERVICES;
-        prod = INITIAL_PRODUCTS;
-        tx = getInitialTransactions();
-        seededOnMount = true;
-        localStorage.setItem(STORAGE_KEYS.MINIMAL_SEED_APPLIED, '1');
-        localStorage.setItem(STORAGE_KEYS.EMPLOYEES, JSON.stringify(emp));
-        localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(srv));
-        localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(prod));
-        localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(tx));
-      }
+      const stored = localStorage.getItem(STORAGE_KEYS.SERVICES);
+      return stored ? JSON.parse(stored) : INITIAL_SERVICES;
     } catch {
-      // ignore storage errors
+      return INITIAL_SERVICES;
     }
+  });
 
-    return { emp, srv, prod, tx, seededOnMount };
-  };
-
-  const initialLocal = useRef(loadInitialLocalData());
-  const [employees, setEmployees] = useState<Employee[]>(initialLocal.current.emp);
-  const [services, setServices] = useState<ServiceCatalogItem[]>(initialLocal.current.srv);
-  const [products, setProducts] = useState<ProductCatalogItem[]>(initialLocal.current.prod);
-  const [transactions, setTransactions] = useState<TransactionEntry[]>(initialLocal.current.tx);
-
-  // Control flags to prevent empty-overwrite races on mount or across devices
-  const isHydratedRef = useRef(false);
-  const isDirtyRef = useRef(false);
-  const lastUpdatedAtRef = useRef<string>(
-    (() => {
-      try {
-        return localStorage.getItem(STORAGE_KEYS.UPDATED_AT) || '';
-      } catch {
-        return '';
-      }
-    })()
-  );
-
-  const persistLocalSnapshot = (
-    emp: Employee[],
-    srv: ServiceCatalogItem[],
-    prod: ProductCatalogItem[],
-    tx: TransactionEntry[],
-    updatedAt?: string
-  ) => {
+  const [products, setProducts] = useState<ProductCatalogItem[]>(() => {
     try {
-      localStorage.setItem(STORAGE_KEYS.EMPLOYEES, JSON.stringify(emp));
-      localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(srv));
-      localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(prod));
-      localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(tx));
-      if (updatedAt) {
-        localStorage.setItem(STORAGE_KEYS.UPDATED_AT, updatedAt);
-        lastUpdatedAtRef.current = updatedAt;
-      }
-    } catch (e) {
-      console.error('Error saving local snapshot:', e);
+      const stored = localStorage.getItem(STORAGE_KEYS.PRODUCTS);
+      return stored ? JSON.parse(stored) : INITIAL_PRODUCTS;
+    } catch {
+      return INITIAL_PRODUCTS;
     }
-  };
+  });
 
-  const applyServerSnapshot = (serverData: SalonSyncPayload) => {
-    setEmployees(serverData.employees);
-    setServices(serverData.services);
-    setProducts(serverData.products);
-    setTransactions(serverData.transactions);
-    persistLocalSnapshot(
-      serverData.employees,
-      serverData.services,
-      serverData.products,
-      serverData.transactions,
-      serverData.updatedAt
-    );
-  };
+  const [transactions, setTransactions] = useState<TransactionEntry[]>(() => {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
+      return stored ? JSON.parse(stored) : getInitialTransactions();
+    } catch {
+      return getInitialTransactions();
+    }
+  });
 
-  // Initial fetch from server & cross-device sync
+  // Initial fetch from server to support multi-device persistence
   useEffect(() => {
     let isMounted = true;
-
     async function initSync() {
-      const rawServerData = await fetchServerData();
+      const serverData = await fetchServerData();
       if (!isMounted) return;
-
-      const localState = {
-        employees: initialLocal.current.emp,
-        services: initialLocal.current.srv,
-        products: initialLocal.current.prod,
-        transactions: initialLocal.current.tx,
-      };
-      const localHasData = hasAnySalonData(localState);
-
-      if (rawServerData && hasAnySalonData(rawServerData)) {
-        const serverUpdatedAt = rawServerData.updatedAt || '';
-        const localUpdatedAt = lastUpdatedAtRef.current || '';
-
-        // If local is empty, just received initial minimal seed, or server is newer/equal -> adopt server state
-        if (
-          !localHasData ||
-          !localUpdatedAt ||
-          initialLocal.current.seededOnMount ||
-          serverUpdatedAt >= localUpdatedAt
-        ) {
-          applyServerSnapshot(rawServerData);
-        } else {
-          // Local device has newer unsaved changes than server -> push local to server
-          await saveServerData({
-            ...localState,
-            updatedAt: localUpdatedAt,
-          });
-        }
-      } else if (localHasData) {
-        // Server is empty or null (fresh deploy or cleared) while local has data/seed -> sync to server
-        const now = lastUpdatedAtRef.current || new Date().toISOString();
-        lastUpdatedAtRef.current = now;
-        localStorage.setItem(STORAGE_KEYS.UPDATED_AT, now);
-        await saveServerData({
-          ...localState,
-          updatedAt: now,
+      if (serverData) {
+        if (serverData.employees?.length) setEmployees(serverData.employees);
+        if (serverData.services?.length) setServices(serverData.services);
+        if (serverData.products?.length) setProducts(serverData.products);
+        if (serverData.transactions?.length) setTransactions(serverData.transactions);
+      } else {
+        // Seed server with current local state if server has no file yet
+        saveServerData({
+          employees,
+          services,
+          products,
+          transactions,
+          updatedAt: new Date().toISOString(),
         });
       }
-
-      isHydratedRef.current = true;
     }
-
     initSync();
 
-    const pullLatestFromServer = async () => {
-      if (!isHydratedRef.current || isDirtyRef.current) return;
-      const rawServerData = await fetchServerData();
-      if (!isMounted || !rawServerData || isDirtyRef.current) return;
-      if (!hasAnySalonData(rawServerData)) return;
-
-      if (rawServerData.updatedAt && rawServerData.updatedAt > lastUpdatedAtRef.current) {
-        applyServerSnapshot(rawServerData);
+    // Auto-refresh when tab gains focus so other devices' sales reflect immediately
+    const handleFocus = async () => {
+      const serverData = await fetchServerData();
+      if (!isMounted || !serverData) return;
+      if (serverData.transactions && serverData.transactions.length !== transactions.length) {
+        setTransactions(serverData.transactions);
       }
     };
-
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        pullLatestFromServer();
-      }
-    };
-
-    window.addEventListener('focus', pullLatestFromServer);
-    document.addEventListener('visibilitychange', handleVisibility);
-    const intervalId = window.setInterval(pullLatestFromServer, 20000);
+    window.addEventListener('focus', handleFocus);
 
     return () => {
       isMounted = false;
-      window.removeEventListener('focus', pullLatestFromServer);
-      document.removeEventListener('visibilitychange', handleVisibility);
-      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocus);
     };
   }, []);
 
-  // Save ONLY when user actually performs a mutation (never overwrite server on initial mount)
+  // Save changes to localStorage and send update to server
   useEffect(() => {
-    if (!isHydratedRef.current || !isDirtyRef.current) return;
-    isDirtyRef.current = false;
+    try {
+      localStorage.setItem(STORAGE_KEYS.EMPLOYEES, JSON.stringify(employees));
+      localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(services));
+      localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
+      localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
 
-    const now = new Date().toISOString();
-    persistLocalSnapshot(employees, services, products, transactions, now);
-
-    saveServerData({
-      employees,
-      services,
-      products,
-      transactions,
-      updatedAt: now,
-      forceClear: true,
-    }).then(res => {
-      if (res.skippedEmptyOverwrite && res.existing) {
-        applyServerSnapshot(res.existing);
-      }
-    });
+      // Push to server database for cross-device synchronization
+      saveServerData({
+        employees,
+        services,
+        products,
+        transactions,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (e) {
+      console.error('Error saving salon data:', e);
+    }
   }, [employees, services, products, transactions]);
 
   // Employee CRUD
   const addEmployee = (empData: Omit<Employee, 'id' | 'createdAt'>) => {
-    isDirtyRef.current = true;
     const newEmp: Employee = {
       ...empData,
       id: `emp-${Date.now()}`,
@@ -323,14 +198,12 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const updateEmployee = (id: string, empData: Partial<Employee>) => {
-    isDirtyRef.current = true;
     setEmployees(prev =>
       prev.map(emp => (emp.id === id ? { ...emp, ...empData } : emp))
     );
   };
 
   const deleteEmployee = (id: string): { success: boolean; message?: string } => {
-    isDirtyRef.current = true;
     const hasTransactions = transactions.some(t => t.employeeId === id);
     if (hasTransactions) {
       setEmployees(prev =>
@@ -347,7 +220,6 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   // Services Catalog CRUD
   const addService = (srvData: Omit<ServiceCatalogItem, 'id'>) => {
-    isDirtyRef.current = true;
     const newSrv: ServiceCatalogItem = {
       ...srvData,
       id: `srv-${Date.now()}`,
@@ -356,20 +228,17 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const updateService = (id: string, srvData: Partial<ServiceCatalogItem>) => {
-    isDirtyRef.current = true;
     setServices(prev =>
       prev.map(srv => (srv.id === id ? { ...srv, ...srvData } : srv))
     );
   };
 
   const deleteService = (id: string) => {
-    isDirtyRef.current = true;
     setServices(prev => prev.filter(srv => srv.id !== id));
   };
 
   // Products / Insumos Catalog CRUD
   const addProduct = (prodData: Omit<ProductCatalogItem, 'id'>) => {
-    isDirtyRef.current = true;
     const newProd: ProductCatalogItem = {
       ...prodData,
       id: `prod-${Date.now()}`,
@@ -378,20 +247,17 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const updateProduct = (id: string, prodData: Partial<ProductCatalogItem>) => {
-    isDirtyRef.current = true;
     setProducts(prev =>
       prev.map(prod => (prod.id === id ? { ...prod, ...prodData } : prod))
     );
   };
 
   const deleteProduct = (id: string) => {
-    isDirtyRef.current = true;
     setProducts(prev => prev.filter(prod => prod.id !== id));
   };
 
   // Transaction CRUD
   const addTransaction = (txData: Omit<TransactionEntry, 'id' | 'ticketNumber' | 'createdAt'>): TransactionEntry => {
-    isDirtyRef.current = true;
     const nextTicketNum = `TK-${1000 + transactions.length + 1}`;
 
     const newTx: TransactionEntry = {
@@ -407,14 +273,12 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   };
 
   const updateTransaction = (id: string, txData: Partial<TransactionEntry>) => {
-    isDirtyRef.current = true;
     setTransactions(prev =>
       prev.map(tx => (tx.id === id ? { ...tx, ...txData } : tx))
     );
   };
 
   const deleteTransaction = (id: string) => {
-    isDirtyRef.current = true;
     setTransactions(prev => prev.filter(tx => tx.id !== id));
   };
 
@@ -539,7 +403,10 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const openNewSaleModal = () => setIsNewSaleModalOpen(true);
 
   const resetToDemoData = () => {
-    isDirtyRef.current = true;
+    localStorage.removeItem(STORAGE_KEYS.EMPLOYEES);
+    localStorage.removeItem(STORAGE_KEYS.SERVICES);
+    localStorage.removeItem(STORAGE_KEYS.PRODUCTS);
+    localStorage.removeItem(STORAGE_KEYS.TRANSACTIONS);
     setEmployees(INITIAL_EMPLOYEES);
     setServices(INITIAL_SERVICES);
     setProducts(INITIAL_PRODUCTS);
