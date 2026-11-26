@@ -8,18 +8,14 @@ import {
   DailyFinancialSummary,
   ActiveTab,
 } from '../types';
+import { getTodayDateString } from '../utils/formatters';
+import { fetchServerData, saveServerData, SalonSyncPayload } from '../services/api';
 import {
   INITIAL_EMPLOYEES,
   INITIAL_SERVICES,
   INITIAL_PRODUCTS,
   getInitialTransactions,
-  DEMO_EMPLOYEE_IDS,
-  DEMO_SERVICE_IDS,
-  DEMO_PRODUCT_IDS,
-  DEMO_TRANSACTION_IDS,
 } from '../data/seedData';
-import { getTodayDateString } from '../utils/formatters';
-import { fetchServerData, saveServerData, SalonSyncPayload } from '../services/api';
 
 interface SalonContextType {
   activeTab: ActiveTab;
@@ -70,7 +66,7 @@ const STORAGE_KEYS = {
   PRODUCTS: 'olga_salon_products_v3',
   TRANSACTIONS: 'olga_salon_transactions_v3',
   UPDATED_AT: 'olga_salon_updated_at_v3',
-  DEMO_PURGED: 'olga_demo_purged_v1',
+  MINIMAL_SEED_APPLIED: 'olga_minimal_seed_v1',
 };
 
 function hasAnySalonData(data: {
@@ -85,45 +81,6 @@ function hasAnySalonData(data: {
     data.products.length > 0 ||
     data.transactions.length > 0
   );
-}
-
-function purgeDemoRecords<T extends {
-  employees: Employee[];
-  services: ServiceCatalogItem[];
-  products: ProductCatalogItem[];
-  transactions: TransactionEntry[];
-}>(data: T): { cleaned: T; changed: boolean } {
-  const realTransactions = data.transactions.filter(t => !DEMO_TRANSACTION_IDS.has(t.id));
-
-  const referencedEmployeeIds = new Set(realTransactions.map(t => t.employeeId));
-  const referencedServiceIds = new Set(
-    realTransactions.flatMap(t => t.services.map(s => s.serviceId))
-  );
-
-  const cleanedEmployees = data.employees.filter(
-    e => !DEMO_EMPLOYEE_IDS.has(e.id) || referencedEmployeeIds.has(e.id)
-  );
-  const cleanedServices = data.services.filter(
-    s => !DEMO_SERVICE_IDS.has(s.id) || referencedServiceIds.has(s.id)
-  );
-  const cleanedProducts = data.products.filter(p => !DEMO_PRODUCT_IDS.has(p.id));
-
-  const changed =
-    cleanedEmployees.length !== data.employees.length ||
-    cleanedServices.length !== data.services.length ||
-    cleanedProducts.length !== data.products.length ||
-    realTransactions.length !== data.transactions.length;
-
-  return {
-    cleaned: {
-      ...data,
-      employees: cleanedEmployees,
-      services: cleanedServices,
-      products: cleanedProducts,
-      transactions: realTransactions,
-    },
-    changed,
-  };
 }
 
 // Helper to determine year-week string (e.g., '2026-W45')
@@ -150,10 +107,10 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const [isNewSaleModalOpen, setIsNewSaleModalOpen] = useState(false);
 
   const loadInitialLocalData = () => {
-    let emp: Employee[] = INITIAL_EMPLOYEES;
-    let srv: ServiceCatalogItem[] = INITIAL_SERVICES;
-    let prod: ProductCatalogItem[] = INITIAL_PRODUCTS;
-    let tx: TransactionEntry[] = getInitialTransactions();
+    let emp: Employee[] = [];
+    let srv: ServiceCatalogItem[] = [];
+    let prod: ProductCatalogItem[] = [];
+    let tx: TransactionEntry[] = [];
 
     try {
       const sEmp = localStorage.getItem(STORAGE_KEYS.EMPLOYEES);
@@ -168,32 +125,34 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       // ignore parse errors
     }
 
-    // Limpieza única de los datos de prueba anteriores sin borrar datos reales del salón
+    let seededOnMount = false;
+    const localHasStoredData = hasAnySalonData({
+      employees: emp,
+      services: srv,
+      products: prod,
+      transactions: tx,
+    });
+
     try {
-      if (!localStorage.getItem(STORAGE_KEYS.DEMO_PURGED)) {
-        const { cleaned, changed } = purgeDemoRecords({
-          employees: emp,
-          services: srv,
-          products: prod,
-          transactions: tx,
-        });
-        emp = cleaned.employees;
-        srv = cleaned.services;
-        prod = cleaned.products;
-        tx = cleaned.transactions;
-        localStorage.setItem(STORAGE_KEYS.DEMO_PURGED, '1');
-        if (changed) {
-          localStorage.setItem(STORAGE_KEYS.EMPLOYEES, JSON.stringify(emp));
-          localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(srv));
-          localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(prod));
-          localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(tx));
-        }
+      if (localHasStoredData) {
+        localStorage.setItem(STORAGE_KEYS.MINIMAL_SEED_APPLIED, '1');
+      } else if (!localStorage.getItem(STORAGE_KEYS.MINIMAL_SEED_APPLIED)) {
+        emp = INITIAL_EMPLOYEES;
+        srv = INITIAL_SERVICES;
+        prod = INITIAL_PRODUCTS;
+        tx = getInitialTransactions();
+        seededOnMount = true;
+        localStorage.setItem(STORAGE_KEYS.MINIMAL_SEED_APPLIED, '1');
+        localStorage.setItem(STORAGE_KEYS.EMPLOYEES, JSON.stringify(emp));
+        localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(srv));
+        localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(prod));
+        localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(tx));
       }
     } catch {
       // ignore storage errors
     }
 
-    return { emp, srv, prod, tx };
+    return { emp, srv, prod, tx, seededOnMount };
   };
 
   const initialLocal = useRef(loadInitialLocalData());
@@ -266,58 +225,27 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       };
       const localHasData = hasAnySalonData(localState);
 
-      if (rawServerData) {
-        // Purge any lingering demo IDs from server data if still present
-        const { cleaned: serverCleaned, changed: serverHadDemo } = purgeDemoRecords(rawServerData);
-        const serverHasData = hasAnySalonData(serverCleaned);
+      if (rawServerData && hasAnySalonData(rawServerData)) {
+        const serverUpdatedAt = rawServerData.updatedAt || '';
+        const localUpdatedAt = lastUpdatedAtRef.current || '';
 
-        if (serverHasData) {
-          const serverUpdatedAt = serverCleaned.updatedAt || '';
-          const localUpdatedAt = lastUpdatedAtRef.current || '';
-
-          // If local is empty OR server is newer/equal OR we just cleaned demo data from server, adopt server state
-          if (!localHasData || !localUpdatedAt || serverUpdatedAt >= localUpdatedAt || serverHadDemo) {
-            applyServerSnapshot(serverCleaned);
-            if (serverHadDemo) {
-              const cleanTimestamp = new Date().toISOString();
-              lastUpdatedAtRef.current = cleanTimestamp;
-              localStorage.setItem(STORAGE_KEYS.UPDATED_AT, cleanTimestamp);
-              await saveServerData({
-                ...serverCleaned,
-                updatedAt: cleanTimestamp,
-                forceClear: true,
-              });
-            }
-          } else {
-            // Local device has newer unsaved changes than server -> push local to server
-            await saveServerData({
-              ...localState,
-              updatedAt: localUpdatedAt,
-            });
-          }
-        } else if (localHasData) {
-          // Server had only empty/demo data, while this device has real data -> restore server
-          const now = lastUpdatedAtRef.current || new Date().toISOString();
-          lastUpdatedAtRef.current = now;
-          localStorage.setItem(STORAGE_KEYS.UPDATED_AT, now);
+        // If local is empty, just received initial minimal seed, or server is newer/equal -> adopt server state
+        if (
+          !localHasData ||
+          !localUpdatedAt ||
+          initialLocal.current.seededOnMount ||
+          serverUpdatedAt >= localUpdatedAt
+        ) {
+          applyServerSnapshot(rawServerData);
+        } else {
+          // Local device has newer unsaved changes than server -> push local to server
           await saveServerData({
             ...localState,
-            updatedAt: now,
-            forceClear: true,
-          });
-        } else if (serverHadDemo) {
-          // Server had demo records and both are now empty -> persist clean empty state on server
-          const now = new Date().toISOString();
-          lastUpdatedAtRef.current = now;
-          localStorage.setItem(STORAGE_KEYS.UPDATED_AT, now);
-          await saveServerData({
-            ...serverCleaned,
-            updatedAt: now,
-            forceClear: true,
+            updatedAt: localUpdatedAt,
           });
         }
       } else if (localHasData) {
-        // Server returned null (e.g. fresh deploy on ephemeral storage) -> automatically restore from device!
+        // Server is empty or null (fresh deploy or cleared) while local has data/seed -> sync to server
         const now = lastUpdatedAtRef.current || new Date().toISOString();
         lastUpdatedAtRef.current = now;
         localStorage.setItem(STORAGE_KEYS.UPDATED_AT, now);
@@ -336,11 +264,10 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (!isHydratedRef.current || isDirtyRef.current) return;
       const rawServerData = await fetchServerData();
       if (!isMounted || !rawServerData || isDirtyRef.current) return;
-      const { cleaned: serverCleaned } = purgeDemoRecords(rawServerData);
-      if (!hasAnySalonData(serverCleaned)) return;
+      if (!hasAnySalonData(rawServerData)) return;
 
-      if (serverCleaned.updatedAt && serverCleaned.updatedAt > lastUpdatedAtRef.current) {
-        applyServerSnapshot(serverCleaned);
+      if (rawServerData.updatedAt && rawServerData.updatedAt > lastUpdatedAtRef.current) {
+        applyServerSnapshot(rawServerData);
       }
     };
 
@@ -613,10 +540,10 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   const resetToDemoData = () => {
     isDirtyRef.current = true;
-    setEmployees([]);
-    setServices([]);
-    setProducts([]);
-    setTransactions([]);
+    setEmployees(INITIAL_EMPLOYEES);
+    setServices(INITIAL_SERVICES);
+    setProducts(INITIAL_PRODUCTS);
+    setTransactions(getInitialTransactions());
   };
 
   return (
