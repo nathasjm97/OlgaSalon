@@ -10,12 +10,6 @@ import {
 } from '../types';
 import { getTodayDateString } from '../utils/formatters';
 import { fetchServerData, saveServerData, SalonSyncPayload } from '../services/api';
-import {
-  INITIAL_EMPLOYEES,
-  INITIAL_SERVICES,
-  INITIAL_PRODUCTS,
-  getInitialTransactions,
-} from '../data/seedData';
 
 interface SalonContextType {
   activeTab: ActiveTab;
@@ -125,34 +119,7 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       // ignore parse errors
     }
 
-    let seededOnMount = false;
-    const localHasStoredData = hasAnySalonData({
-      employees: emp,
-      services: srv,
-      products: prod,
-      transactions: tx,
-    });
-
-    try {
-      if (localHasStoredData) {
-        localStorage.setItem(STORAGE_KEYS.MINIMAL_SEED_APPLIED, '1');
-      } else if (!localStorage.getItem(STORAGE_KEYS.MINIMAL_SEED_APPLIED)) {
-        emp = INITIAL_EMPLOYEES;
-        srv = INITIAL_SERVICES;
-        prod = INITIAL_PRODUCTS;
-        tx = getInitialTransactions();
-        seededOnMount = true;
-        localStorage.setItem(STORAGE_KEYS.MINIMAL_SEED_APPLIED, '1');
-        localStorage.setItem(STORAGE_KEYS.EMPLOYEES, JSON.stringify(emp));
-        localStorage.setItem(STORAGE_KEYS.SERVICES, JSON.stringify(srv));
-        localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(prod));
-        localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(tx));
-      }
-    } catch {
-      // ignore storage errors
-    }
-
-    return { emp, srv, prod, tx, seededOnMount };
+    return { emp, srv, prod, tx, seededOnMount: false };
   };
 
   const initialLocal = useRef(loadInitialLocalData());
@@ -540,10 +507,10 @@ export const SalonProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
   const resetToDemoData = () => {
     isDirtyRef.current = true;
-    setEmployees(INITIAL_EMPLOYEES);
-    setServices(INITIAL_SERVICES);
-    setProducts(INITIAL_PRODUCTS);
-    setTransactions(getInitialTransactions());
+    setEmployees([]);
+    setServices([]);
+    setProducts([]);
+    setTransactions([]);
   };
 
   return (

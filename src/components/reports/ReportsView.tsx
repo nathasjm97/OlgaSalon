@@ -109,7 +109,7 @@ export const ReportsView: React.FC = () => {
           </h2>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
             <span className="text-xs font-bold uppercase text-slate-500">Cobrado Hoy</span>
             <div className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-1">
@@ -126,13 +126,6 @@ export const ReportsView: React.FC = () => {
             <span className="text-xs font-bold uppercase text-slate-500">Servicios Realizados</span>
             <div className="text-2xl font-bold font-mono tabular-nums text-slate-900 mt-1">
               {todaySummary.totalServicesCount}
-            </div>
-          </div>
-
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
-            <span className="text-xs font-bold uppercase text-slate-500">Insumos Consumidos</span>
-            <div className="text-2xl font-bold font-mono tabular-nums text-amber-800 mt-1">
-              -{formatCurrency(todaySummary.totalProductCostConsumed)}
             </div>
           </div>
 
@@ -209,7 +202,7 @@ export const ReportsView: React.FC = () => {
 
         {/* Resumen del Periodo */}
         <div className="p-5 bg-slate-900 text-white rounded-2xl shadow-md">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 text-sm">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
             <div>
               <span className="text-slate-400 block text-xs">Facturado Servicios</span>
               <span className="text-xl font-bold font-mono text-white">
@@ -221,13 +214,6 @@ export const ReportsView: React.FC = () => {
               <span className="text-slate-400 block text-xs">Propinas (100% Empl.)</span>
               <span className="text-xl font-bold font-mono text-sky-300">
                 +{formatCurrency(periodTotals.totalTips)}
-              </span>
-            </div>
-
-            <div>
-              <span className="text-slate-400 block text-xs">Costo Insumos</span>
-              <span className="text-xl font-bold font-mono text-amber-300">
-                -{formatCurrency(periodTotals.totalProductCost)}
               </span>
             </div>
 
@@ -259,7 +245,6 @@ export const ReportsView: React.FC = () => {
                   <th className="py-4 px-3 text-center">Semanas</th>
                   <th className="py-4 px-3 text-center">Trabajos</th>
                   <th className="py-4 px-4 text-right">Facturado ($)</th>
-                  <th className="py-4 px-4 text-right">Insumos ($)</th>
                   <th className="py-4 px-4 text-right">Base Neta ($)</th>
                   <th className="py-4 px-3 text-center">% Com.</th>
                   <th className="py-4 px-4 text-right">Comisión ($)</th>
@@ -286,10 +271,6 @@ export const ReportsView: React.FC = () => {
 
                     <td className="py-4 px-4 text-right whitespace-nowrap font-mono font-bold text-slate-900">
                       {formatCurrency(row.totalServiceRevenue)}
-                    </td>
-
-                    <td className="py-4 px-4 text-right whitespace-nowrap font-mono font-semibold text-amber-700">
-                      {row.totalProductCostDeducted > 0 ? `-${formatCurrency(row.totalProductCostDeducted)}` : '-'}
                     </td>
 
                     <td className="py-4 px-4 text-right whitespace-nowrap font-mono font-bold text-slate-900">
@@ -388,12 +369,6 @@ export const ReportsView: React.FC = () => {
                           <span className="font-mono font-bold">{formatCurrency(srv.serviceAmount)}</span>
                         </div>
                       ))}
-                      {ticket.totalProductCost > 0 && (
-                        <div className="flex justify-between text-amber-700 text-xs font-semibold">
-                          <span>- Insumo consumido:</span>
-                          <span className="font-mono">-{formatCurrency(ticket.totalProductCost)}</span>
-                        </div>
-                      )}
                       {(ticket.tipAmount || 0) > 0 && (
                         <div className="flex justify-between text-sky-700 text-xs font-semibold">
                           <span>+ Propina (100% empleado):</span>

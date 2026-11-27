@@ -14,7 +14,6 @@ import {
   Trash2,
   Users,
   FlaskConical,
-  Sparkles,
 } from 'lucide-react';
 
 interface Props {
@@ -87,7 +86,7 @@ export const DailySalesView: React.FC<Props> = ({ session }) => {
             Registro Diario de Ventas
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            {isAdmin ? 'Gestión completa de ventas, gastos de insumos y comisiones' : 'Registro de servicios cobrados del día'}
+            {isAdmin ? 'Gestión completa de ventas y comisiones' : 'Registro de servicios cobrados del día'}
           </p>
         </div>
 
@@ -150,7 +149,7 @@ export const DailySalesView: React.FC<Props> = ({ session }) => {
 
         {/* Totales Resumidos: Si es CAJA solo ve cobrado y servicios; si es OLGA ve todo */}
         {isAdmin ? (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-slate-100">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-100">
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
               <div className="flex items-center justify-between text-slate-600 mb-1">
                 <span className="text-sm font-semibold">Total Cobrado</span>
@@ -176,19 +175,6 @@ export const DailySalesView: React.FC<Props> = ({ session }) => {
               </div>
               <div className="text-xs text-slate-500 mt-1">
                 {summary.totalTransactionsCount} tickets · Serv: {formatCurrency(summary.totalServiceAmount)}
-              </div>
-            </div>
-
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-100">
-              <div className="flex items-center justify-between text-slate-600 mb-1">
-                <span className="text-sm font-semibold">Gasto Insumos</span>
-                <FlaskConical className="w-5 h-5 text-amber-600" />
-              </div>
-              <div className="text-2xl font-bold font-mono tabular-nums text-amber-800">
-                -{formatCurrency(summary.totalProductCostConsumed)}
-              </div>
-              <div className="text-xs text-slate-500 mt-1">
-                Descontado de comisión
               </div>
             </div>
 
@@ -286,39 +272,6 @@ export const DailySalesView: React.FC<Props> = ({ session }) => {
         </div>
       </div>
 
-      {/* Banner de Cierre del Día exclusivo para Doña Olga (Gestión de Insumos) */}
-      {isAdmin && filteredTransactions.length > 0 && (
-        <div className="bg-amber-50/90 border border-amber-300 p-5 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
-          <div className="flex items-start gap-3.5">
-            <div className="p-2.5 bg-amber-200/70 border border-amber-400/50 text-amber-900 rounded-xl shrink-0">
-              <FlaskConical className="w-6 h-6" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-amber-950">
-                Cierre del Día: Gestión de Insumos por Ticket
-              </h3>
-              <p className="text-xs sm:text-sm text-amber-900/90 mt-0.5 max-w-2xl">
-                Al finalizar el día, revise los registros uno a uno para registrar el gasto de tinte, ampolletas o decolorantes. El sistema descontará el producto y calculará la comisión exacta del empleado.
-              </p>
-            </div>
-          </div>
-
-          <div className="shrink-0 flex items-center gap-2">
-            <button
-              onClick={() => {
-                if (filteredTransactions.length > 0) {
-                  setAssigningTicketIndex(0);
-                }
-              }}
-              className="px-5 py-3 text-sm font-bold text-amber-950 bg-amber-400 hover:bg-amber-500 rounded-xl shadow-xs transition-colors flex items-center gap-2"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>Revisar Insumos ({filteredTransactions.length} tickets)</span>
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Buscador y Filtro por Empleado */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="relative flex-1">
@@ -384,7 +337,6 @@ export const DailySalesView: React.FC<Props> = ({ session }) => {
                   {/* Columnas financieras exclusivas para la dueña (OLGA) */}
                   {isAdmin && (
                     <>
-                      <th className="py-3.5 px-4 text-right">Insumos ($)</th>
                       <th className="py-3.5 px-4 text-right">Base Neta ($)</th>
                       <th className="py-3.5 px-4 text-right bg-emerald-50/70 text-emerald-900">Comisión ($)</th>
                     </>
@@ -418,11 +370,6 @@ export const DailySalesView: React.FC<Props> = ({ session }) => {
                         {tx.services.map((s, idx) => (
                           <div key={idx} className="leading-tight">
                             <span className="font-semibold text-slate-900">{s.serviceName}</span>
-                            {isAdmin && s.productCost > 0 && (
-                              <div className="text-xs text-amber-700 pl-1 font-medium">
-                                - Insumo: {s.productName || 'Producto'} ({formatCurrency(s.productCost)})
-                              </div>
-                            )}
                           </div>
                         ))}
                       </div>
@@ -443,27 +390,6 @@ export const DailySalesView: React.FC<Props> = ({ session }) => {
                     {/* Columnas financieras para la Dueña (OLGA) */}
                     {isAdmin && (
                       <>
-                        {/* Gasto de Insumos con botón directo para editar */}
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          {tx.totalProductCost > 0 ? (
-                            <button
-                              onClick={() => handleOpenAssignModal(tx)}
-                              className="font-mono font-bold text-amber-800 hover:text-amber-950 bg-amber-100/70 hover:bg-amber-200 px-2 py-1 rounded-md text-sm transition-colors"
-                              title="Modificar gasto de insumos"
-                            >
-                              -{formatCurrency(tx.totalProductCost)} ✏️
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => handleOpenAssignModal(tx)}
-                              className="text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-1 rounded-md transition-colors"
-                              title="Registrar gasto de insumos para este ticket"
-                            >
-                              + Asignar Insumo
-                            </button>
-                          )}
-                        </td>
-
                         {/* Base Neta */}
                         <td className="py-3.5 px-4 text-right font-mono tabular-nums font-medium text-slate-800 whitespace-nowrap">
                           {formatCurrency(tx.totalCommissionableBase)}
